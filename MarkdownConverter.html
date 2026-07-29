@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conversor Markdown para PDF/DOCX</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Merriweather:wght@400;700&family=Open+Sans:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@9.7.1/dist/index.iife.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Roboto', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: #1e1e2e;
+            color: #cdd6f4;
+        }
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 16px;
+            background: #181825;
+            border-bottom: 1px solid #313244;
+            flex-wrap: wrap;
+        }
+        .toolbar label {
+            font-size: 12px;
+            color: #a6adc8;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .toolbar select, .toolbar input[type="number"] {
+            background: #313244;
+            color: #cdd6f4;
+            border: 1px solid #45475a;
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+        .toolbar input[type="color"] {
+            width: 28px;
+            height: 28px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            background: none;
+        }
+        .toolbar .btn {
+            background: #89b4fa;
+            color: #1e1e2e;
+            border: none;
+            border-radius: 4px;
+            padding: 6px 14px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .toolbar .btn:hover { background: #74c7ec; }
+        .toolbar .btn-docx { background: #a6e3a1; }
+        .toolbar .btn-docx:hover { background: #94e2d5; }
+        .toolbar .separator {
+            width: 1px;
+            height: 24px;
+            background: #45475a;
+            margin: 0 4px;
+        }
+        .main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        .editor-pane, .preview-pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .editor-pane {
+            border-right: 1px solid #313244;
+        }
+        .pane-header {
+            padding: 8px 16px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #a6adc8;
+            background: #11111b;
+        }
+        #editor {
+            flex: 1;
+            resize: none;
+            border: none;
+            outline: none;
+            padding: 16px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            background: #1e1e2e;
+            color: #cdd6f4;
+            overflow-y: auto;
+        }
+        #preview {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+            line-height: 1.7;
+        }
+        #preview h1 { font-size: 2em; margin: 0.5em 0 0.3em; border-bottom: 1px solid #45475a; padding-bottom: 0.2em; }
+        #preview h2 { font-size: 1.5em; margin: 0.5em 0 0.3em; border-bottom: 1px solid #45475a; padding-bottom: 0.2em; }
+        #preview h3 { font-size: 1.25em; margin: 0.5em 0 0.3em; }
+        #preview h4 { font-size: 1.1em; margin: 0.5em 0 0.3em; }
+        #preview h5, #preview h6 { font-size: 1em; margin: 0.5em 0 0.3em; }
+        #preview p { margin: 0.6em 0; }
+        #preview ul, #preview ol { margin: 0.5em 0; padding-left: 1.8em; }
+        #preview blockquote {
+            border-left: 4px solid #89b4fa;
+            margin: 0.8em 0;
+            padding: 0.5em 1em;
+            background: rgba(137,180,250,0.08);
+        }
+        #preview code {
+            background: #f0f0f0;
+            color: #1e1e2e;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Consolas', monospace;
+            font-size: 0.9em;
+        }
+        #preview pre {
+            background: #f5f5f5;
+            color: #1e1e2e;
+            padding: 12px 16px;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin: 0.8em 0;
+        }
+        #preview pre code { background: none; padding: 0; color: inherit; }
+        #preview table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 0.8em 0;
+        }
+        #preview th, #preview td {
+            border: 1px solid #45475a;
+            padding: 8px 12px;
+            text-align: left;
+        }
+        #preview th { background: #313244; }
+        #preview hr { border: none; border-top: 1px solid #45475a; margin: 1.2em 0; }
+        #preview a { color: #89b4fa; }
+        #preview img { max-width: 100%; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <label>Fonte:
+            <select id="fontFamily">
+                <option value="Arial, sans-serif">Arial</option>
+                <option value="'Roboto', sans-serif" selected>Roboto</option>
+                <option value="Georgia, serif">Georgia</option>
+                <option value="'Times New Roman', serif">Times New Roman</option>
+                <option value="'Merriweather', serif">Merriweather</option>
+                <option value="'Open Sans', sans-serif">Open Sans</option>
+            </select>
+        </label>
+        <label>Tamanho (pt):
+            <input type="number" id="fontSize" value="12" min="8" max="36" step="1">
+        </label>
+        <label>Cor do texto:
+            <input type="color" id="textColor" value="#1e1e2e">
+        </label>
+        <label>Cor de fundo:
+            <input type="color" id="bgColor" value="#ffffff">
+        </label>
+        <div class="separator"></div>
+        <button class="btn" id="btnPdf">Exportar PDF</button>
+        <button class="btn btn-docx" id="btnDocx">Exportar DOCX</button>
+    </div>
+    <div class="main">
+        <div class="editor-pane">
+            <div class="pane-header">Markdown</div>
+            <textarea id="editor" spellcheck="false" placeholder="Digite ou cole seu Markdown aqui..."></textarea>
+        </div>
+        <div class="preview-pane">
+            <div class="pane-header">Preview</div>
+            <div id="preview"></div>
+        </div>
+    </div>
+    <script>
+    window.addEventListener('DOMContentLoaded', function() {
+        const editor = document.getElementById('editor');
+        const preview = document.getElementById('preview');
+        const fontFamily = document.getElementById('fontFamily');
+        const fontSize = document.getElementById('fontSize');
+        const textColor = document.getElementById('textColor');
+        const bgColor = document.getElementById('bgColor');
+        const btnPdf = document.getElementById('btnPdf');
+        const btnDocx = document.getElementById('btnDocx');
+
+        marked.setOptions({
+            breaks: true,
+            gfm: true
+        });
+
+        let debounceTimer;
+        function renderPreview() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(function() {
+                preview.innerHTML = marked.parse(editor.value);
+                applyStyles();
+            }, 250);
+        }
+
+        function getLuminance(hex) {
+            var r = parseInt(hex.substring(1,3), 16) / 255;
+            var g = parseInt(hex.substring(3,5), 16) / 255;
+            var b = parseInt(hex.substring(5,7), 16) / 255;
+            r = r <= 0.03928 ? r / 12.92 : Math.pow((r + 0.055) / 1.055, 2.4);
+            g = g <= 0.03928 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4);
+            b = b <= 0.03928 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+
+        function isLight(hex) {
+            return getLuminance(hex) > 0.5;
+        }
+
+        var suppressAutoAdjust = false;
+
+        function applyStyles() {
+            preview.style.fontFamily = fontFamily.value;
+            preview.style.fontSize = fontSize.value + 'pt';
+            preview.style.color = textColor.value;
+            preview.style.backgroundColor = bgColor.value;
+            /* Ajustar blocos de codigo conforme fundo */
+            var bgIsLight = isLight(bgColor.value);
+            var codeBlocks = preview.querySelectorAll('pre');
+            var inlineCodes = preview.querySelectorAll('code');
+            codeBlocks.forEach(function(el) {
+                el.style.background = bgIsLight ? '#f5f5f5' : '#2d2d3d';
+                el.style.color = bgIsLight ? '#1e1e2e' : '#e0e0e0';
+            });
+            inlineCodes.forEach(function(el) {
+                if (!el.parentElement || el.parentElement.tagName !== 'PRE') {
+                    el.style.background = bgIsLight ? '#f0f0f0' : '#3d3d4d';
+                    el.style.color = bgIsLight ? '#1e1e2e' : '#e0e0e0';
+                }
+            });
+        }
+
+        /* Auto-contraste ao alterar cor do texto */
+        textColor.addEventListener('input', function() {
+            if (suppressAutoAdjust) return;
+            var textLum = getLuminance(textColor.value);
+            var bgLum = getLuminance(bgColor.value);
+            /* Se ambos claros ou ambos escuros, ajustar fundo */
+            var contrast = (Math.max(textLum, bgLum) + 0.05) / (Math.min(textLum, bgLum) + 0.05);
+            if (contrast < 3) {
+                suppressAutoAdjust = true;
+                bgColor.value = isLight(textColor.value) ? '#1e1e2e' : '#ffffff';
+                suppressAutoAdjust = false;
+            }
+            applyStyles();
+        });
+
+        /* Auto-contraste ao alterar cor de fundo */
+        bgColor.addEventListener('input', function() {
+            if (suppressAutoAdjust) return;
+            var textLum = getLuminance(textColor.value);
+            var bgLum = getLuminance(bgColor.value);
+            var contrast = (Math.max(textLum, bgLum) + 0.05) / (Math.min(textLum, bgLum) + 0.05);
+            if (contrast < 3) {
+                suppressAutoAdjust = true;
+                textColor.value = isLight(bgColor.value) ? '#1e1e2e' : '#ffffff';
+                suppressAutoAdjust = false;
+            }
+            applyStyles();
+        });
+
+        editor.addEventListener('input', renderPreview);
+        fontFamily.addEventListener('change', applyStyles);
+        fontSize.addEventListener('input', applyStyles);
+
+        /* Exportacao PDF */
+        btnPdf.addEventListener('click', function() {
+            var container = document.createElement('div');
+            container.innerHTML = preview.innerHTML;
+            container.style.fontFamily = fontFamily.value;
+            container.style.fontSize = fontSize.value + 'pt';
+            container.style.color = textColor.value;
+            container.style.backgroundColor = bgColor.value;
+            container.style.padding = '15mm 20mm';
+            container.style.lineHeight = '1.7';
+            container.style.boxSizing = 'border-box';
+            /* Garantir que o fundo cubra pelo menos uma pagina A4 inteira */
+            container.style.minHeight = '296.5mm';
+            container.style.width = '210mm';
+
+            /* Copiar estilos de bloco de codigo e tabelas */
+            var styles = document.createElement('style');
+            styles.textContent = [
+                'h1,h2{border-bottom:1px solid #ccc;padding-bottom:0.2em;}',
+                'blockquote{border-left:4px solid #89b4fa;padding:0.5em 1em;margin:0.8em 0;background:rgba(137,180,250,0.08);}',
+                'code{background:#f0f0f0;color:#1e1e2e;padding:2px 6px;border-radius:3px;font-family:Consolas,monospace;font-size:0.9em;}',
+                'pre{background:#f5f5f5;color:#1e1e2e;padding:12px 16px;border-radius:6px;overflow-x:auto;margin:0.8em 0;}',
+                'pre code{background:none;padding:0;color:inherit;}',
+                'table{border-collapse:collapse;width:100%;margin:0.8em 0;}',
+                'th,td{border:1px solid #ccc;padding:8px 12px;text-align:left;}',
+                'th{background:#f0f0f0;}',
+                'hr{border:none;border-top:1px solid #ccc;margin:1.2em 0;}',
+                'img{max-width:100%;}',
+                'ul,ol{padding-left:1.8em;}',
+                'p{margin:0.6em 0;}'
+            ].join('');
+            container.prepend(styles);
+
+            var opt = {
+                margin: 0,
+                filename: 'MarkdownEmPdf.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, backgroundColor: bgColor.value },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            };
+            html2pdf().set(opt).from(container).save();
+        });
+
+        /* Exportacao DOCX */
+        btnDocx.addEventListener('click', function() {
+            var docxLib = window.docx || window.Docx;
+            if (!docxLib || !docxLib.Paragraph) {
+                alert('Erro: biblioteca docx nao carregou. Verifique conexao com internet.');
+                return;
+            }
+            var mdText = editor.value;
+            var lines = mdText.split('\n');
+            var children = [];
+            var currentFontName = fontFamily.value.replace(/'/g, '').split(',')[0].trim();
+            var currentFontSize = parseInt(fontSize.value) * 2; /* half-points */
+            var currentTextColor = textColor.value.replace('#', '');
+            var currentBgColor = bgColor.value.replace('#', '');
+
+            function hexToRgb(hex) {
+                var r = parseInt(hex.substring(0,2), 16);
+                var g = parseInt(hex.substring(2,4), 16);
+                var b = parseInt(hex.substring(4,6), 16);
+                return {r:r, g:g, b:b};
+            }
+
+            function parseInline(text) {
+                var runs = [];
+                /* Processar bold, italic, code inline, links */
+                var regex = /(\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[(.+?)\]\((.+?)\)|([^*`\[]+))/g;
+                var match;
+                while ((match = regex.exec(text)) !== null) {
+                    var runOpts = {
+                        font: currentFontName,
+                        size: currentFontSize,
+                        color: currentTextColor
+                    };
+                    if (match[2]) {
+                        /* bold + italic */
+                        runs.push(new docxLib.TextRun(Object.assign({text: match[2], bold: true, italics: true}, runOpts)));
+                    } else if (match[3]) {
+                        /* bold */
+                        runs.push(new docxLib.TextRun(Object.assign({text: match[3], bold: true}, runOpts)));
+                    } else if (match[4]) {
+                        /* italic */
+                        runs.push(new docxLib.TextRun(Object.assign({text: match[4], italics: true}, runOpts)));
+                    } else if (match[5]) {
+                        /* code inline */
+                        runs.push(new docxLib.TextRun({text: match[5], font: 'Consolas', size: currentFontSize, color: currentTextColor}));
+                    } else if (match[6]) {
+                        /* link */
+                        runs.push(new docxLib.ExternalHyperlink({
+                            children: [new docxLib.TextRun({text: match[6], style: 'Hyperlink', font: currentFontName, size: currentFontSize, color: '0563C1'})],
+                            link: match[7]
+                        }));
+                    } else if (match[8]) {
+                        runs.push(new docxLib.TextRun(Object.assign({text: match[8]}, runOpts)));
+                    }
+                }
+                if (runs.length === 0) {
+                    runs.push(new docxLib.TextRun({text: text, font: currentFontName, size: currentFontSize, color: currentTextColor}));
+                }
+                return runs;
+            }
+
+            var inCodeBlock = false;
+            var codeBlockLines = [];
+            var tableRows = [];
+
+            function isTableLine(ln) {
+                if (!ln) return false;
+                var trimmed = ln.trim();
+                return trimmed.indexOf('|') > -1 && trimmed.split('|').length > 2;
+            }
+
+            function isTableSeparator(ln) {
+                if (!ln) return false;
+                return /^\|?[\s\-:]+\|[\s\-:|]+$/.test(ln.trim());
+            }
+
+            function flushTable() {
+                if (tableRows.length === 0) return;
+                var tblRows = tableRows.map(function(row, idx) {
+                    return new docxLib.TableRow({
+                        children: row.map(function(cell) {
+                            var cellOpts = {
+                                children: [new docxLib.Paragraph({children: parseInline(cell.trim())})]
+                            };
+                            if (idx === 0) {
+                                cellOpts.shading = {fill: 'D9E2F3', type: docxLib.ShadingType.CLEAR};
+                            }
+                            return new docxLib.TableCell(cellOpts);
+                        })
+                    });
+                });
+                children.push(new docxLib.Table({
+                    rows: tblRows,
+                    width: {size: 100, type: docxLib.WidthType.PERCENTAGE}
+                }));
+                tableRows = [];
+            }
+
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i];
+
+                /* Code block */
+                if (line.trim().startsWith('```')) {
+                    if (!inCodeBlock) {
+                        flushTable();
+                        inCodeBlock = true;
+                        codeBlockLines = [];
+                    } else {
+                        inCodeBlock = false;
+                        children.push(new docxLib.Paragraph({
+                            children: [new docxLib.TextRun({text: codeBlockLines.join('\n'), font: 'Consolas', size: currentFontSize, color: currentTextColor})],
+                            shading: {fill: 'F5F5F5', type: docxLib.ShadingType.CLEAR}
+                        }));
+                    }
+                    continue;
+                }
+                if (inCodeBlock) {
+                    codeBlockLines.push(line);
+                    continue;
+                }
+
+                /* Table detection */
+                if (isTableLine(line)) {
+                    if (isTableSeparator(line)) {
+                        continue; /* skip separator row */
+                    }
+                    var cells = line.split('|').filter(function(c, idx, arr) {
+                        /* Remove empty first/last from leading/trailing pipe */
+                        if (idx === 0 && c.trim() === '') return false;
+                        if (idx === arr.length - 1 && c.trim() === '') return false;
+                        return true;
+                    });
+                    tableRows.push(cells);
+                    continue;
+                } else {
+                    flushTable();
+                }
+
+                /* Empty line */
+                if (line.trim() === '') {
+                    children.push(new docxLib.Paragraph({children: []}));
+                    continue;
+                }
+
+                /* Horizontal rule */
+                if (line.trim().match(/^(-{3,}|\*{3,}|_{3,})$/)) {
+                    children.push(new docxLib.Paragraph({
+                        border: {bottom: {color: 'CCCCCC', space: 1, size: 6, style: docxLib.BorderStyle.SINGLE}}
+                    }));
+                    continue;
+                }
+
+                /* Headings */
+                var headingMatch = line.match(/^(#{1,6})\s+(.*)/);
+                if (headingMatch) {
+                    var level = headingMatch[1].length;
+                    var headingText = headingMatch[2];
+                    var headingSizes = {1: 48, 2: 36, 3: 28, 4: 24, 5: 22, 6: 20};
+                    children.push(new docxLib.Paragraph({
+                        children: [new docxLib.TextRun({text: headingText, bold: true, font: currentFontName, size: headingSizes[level], color: currentTextColor})],
+                        spacing: {before: 200, after: 100}
+                    }));
+                    continue;
+                }
+
+                /* Blockquote */
+                if (line.trim().startsWith('>')) {
+                    var quoteText = line.replace(/^\s*>\s?/, '');
+                    children.push(new docxLib.Paragraph({
+                        children: parseInline(quoteText),
+                        indent: {left: 720},
+                        border: {
+                            left: {color: '4472C4', space: 15, size: 18, style: docxLib.BorderStyle.SINGLE}
+                        },
+                        shading: {fill: 'E8F0FE', type: docxLib.ShadingType.CLEAR}
+                    }));
+                    continue;
+                }
+
+                /* Unordered list */
+                var ulMatch = line.match(/^(\s*)[-*+]\s+(.*)/);
+                if (ulMatch) {
+                    var indent = Math.floor(ulMatch[1].length / 2);
+                    children.push(new docxLib.Paragraph({
+                        children: parseInline(ulMatch[2]),
+                        bullet: {level: indent}
+                    }));
+                    continue;
+                }
+
+                /* Ordered list */
+                var olMatch = line.match(/^(\s*)\d+\.\s+(.*)/);
+                if (olMatch) {
+                    var indent = Math.floor(olMatch[1].length / 2);
+                    children.push(new docxLib.Paragraph({
+                        children: parseInline(olMatch[2]),
+                        numbering: {reference: 'default-numbering', level: indent}
+                    }));
+                    continue;
+                }
+
+                /* Normal paragraph */
+                children.push(new docxLib.Paragraph({
+                    children: parseInline(line)
+                }));
+            }
+
+            /* Flush remaining table */
+            flushTable();
+
+            var doc = new docxLib.Document({
+                background: {
+                    color: currentBgColor
+                },
+                numbering: {
+                    config: [{
+                        reference: 'default-numbering',
+                        levels: [
+                            {level: 0, format: docxLib.LevelFormat.DECIMAL, text: '%1.', alignment: docxLib.AlignmentType.START}
+                        ]
+                    }]
+                },
+                sections: [{
+                    children: children
+                }]
+            });
+
+            docxLib.Packer.toBlob(doc).then(function(blob) {
+                var link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = 'MarkdownEmPdf.docx';
+                link.click();
+                URL.revokeObjectURL(link.href);
+            });
+        });
+
+        /* Conteudo inicial de exemplo */
+        editor.value = '# Conversor Markdown\n\nBem-vindo ao **conversor Markdown** para PDF/DOCX.\n\n## Recursos\n\n- **Negrito** e *it\u00e1lico*\n- Listas ordenadas e n\u00e3o ordenadas\n- `C\u00f3digo inline`\n- [Links](https://example.com)\n- Tabelas\n\n### Exemplo de tabela\n\n| Coluna 1 | Coluna 2 | Coluna 3 |\n|----------|----------|----------|\n| Dado A   | Dado B   | Dado C   |\n| Dado D   | Dado E   | Dado F   |\n\n### Bloco de c\u00f3digo\n\n```\nfunction hello() {\n    console.log("Hello, World!");\n}\n```\n\n> Esta \u00e9 uma cita\u00e7\u00e3o em bloco.\n\n---\n\n1. Primeiro item\n2. Segundo item\n3. Terceiro item\n';
+        renderPreview();
+    });
+    </script>
+</body>
+</html>
